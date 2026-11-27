@@ -1,3 +1,16 @@
 *.jsonl
 
 CLAUDE.md
+
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Eclipse / VS Code Java output
+bin/
+.vscode/
+
+# IntelliJ
+.idea/
+*.iml
