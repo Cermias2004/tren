@@ -5,7 +5,9 @@ import java.net.http.WebSocket;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -17,10 +19,33 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 public class populate {
+    Long savedCursor = null;
+
     Post[] pa = new Post[100];
-    populate() {
+
+    populate() throws SQLException{
         HttpClient client = HttpClient.newHttpClient();
-        WebSocket ws = client.newWebSocketBuilder().buildAsync(URI.create("wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post"), new JetStreamListener()).join();
+
+        String streamUrl = "wss://jetstream2.us-east.bsky.network/subscribe"
+        + "?wantedCollections=app.bsky.feed.post";
+
+        savedCursor = getCursor();
+
+        if (savedCursor != null) {
+            Instant cursorTime = Instant.ofEpochSecond(
+                savedCursor / 1_000_000L,
+                (savedCursor % 1_000_000L) * 1_000L
+            );
+            Duration cursorAge = Duration.between(cursorTime, Instant.now());
+
+            if (cursorAge.compareTo(Duration.ofHours(36)) > 0) {
+                System.err.println("Saved Jetstream cursor is older than 36 hours; starting at the live tail. Events in the gap cannot be recovered from this cursor.");
+            } else {
+                streamUrl += "&cursor=" + savedCursor;
+            }
+        }
+
+        WebSocket ws = client.newWebSocketBuilder().buildAsync(URI.create(streamUrl), new JetStreamListener()).join();
 
 
         try{Thread.currentThread().join();}
@@ -29,7 +54,7 @@ public class populate {
         }
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws SQLException{
         new populate();
     }
 
@@ -55,8 +80,23 @@ public class populate {
         catch(SQLException e) {e.printStackTrace();}
     }
 
+    private Long getCursor() throws SQLException {
+        String sql = "SELECT cursor FROM ingest_cursor";
+
+        try(
+            Connection conn = DriverManager.getConnection("jdbc:postgresql://localhost:5432/postgres", "postgres", "dev");
+            PreparedStatement ps = conn.prepareStatement(sql);
+            ResultSet rs = ps.executeQuery();) {
+                if(!rs.next()) {
+                    throw new SQLException("ingest_cursor does not have initialized row");
+                }
+                long value = rs.getLong("cursor");
+                return rs.wasNull() ? null : value;
+            }
+    }
+
     private void fillDbPost(Post[] pac) throws SQLException{
-        String sql = "INSERT INTO posts (did, rkey, time_us, lang, text) VALUES(?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO posts (did, rkey, time_us, lang, text) VALUES(?, ?, ?, ?, ?) ON CONFLICT (did, rkey) DO NOTHING";
         try(Connection conn = DriverManager.getConnection("jdbc:postgresql://localhost:5432/postgres", "postgres", "dev");
 
         PreparedStatement ps = conn.prepareStatement(sql)) {

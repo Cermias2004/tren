@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tren Architecture</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1117;
+      --panel: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --blue: #58a6ff;
+      --cyan: #39d0d8;
+      --green: #3fb950;
+      --orange: #d29922;
+      --purple: #bc8cff;
+      --red: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 18px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--text);
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+    button:hover, button:focus-visible { border-color: var(--blue); outline: none; }
+    button.active { border-color: var(--blue); background: #1f6feb33; }
+    main { padding: 20px; overflow: auto; }
+    .diagram {
+      position: relative;
+      min-width: 1180px;
+      min-height: 680px;
+    }
+    .lane {
+      position: absolute;
+      border: 1px dashed #30363d;
+      border-radius: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 24px 10px 8px;
+      letter-spacing: .04em;
+    }
+    .lane-title {
+      position: absolute;
+      left: 10px;
+      top: 5px;
+      font-weight: 700;
+    }
+    .node {
+      position: absolute;
+      width: 180px;
+      min-height: 72px;
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 8px;
+      background: var(--panel);
+      padding: 10px 12px;
+      box-shadow: 0 8px 24px #0004;
+      transition: opacity .2s, transform .2s;
+    }
+    .node:hover { transform: translateY(-2px); }
+    .node strong { display: block; margin-bottom: 3px; }
+    .node small { color: var(--muted); }
+    .ingest { border-left-color: var(--blue); }
+    .storage { border-left-color: var(--green); }
+    .worker { border-left-color: var(--purple); }
+    .control { border-left-color: var(--orange); }
+    .api { border-left-color: var(--cyan); }
+    .external { border-left-color: var(--red); }
+    svg.arrows {
+      position: absolute;
+      inset: 0;
+      width: 1180px;
+      height: 680px;
+      pointer-events: none;
+    }
+    .arrow {
+      fill: none;
+      stroke: #6e7681;
+      stroke-width: 2;
+      marker-end: url(#arrowhead);
+      transition: opacity .2s, stroke .2s;
+    }
+    .arrow.primary { stroke: var(--blue); }
+    .arrow.queue { stroke: var(--purple); }
+    .arrow.control-arrow { stroke: var(--orange); stroke-dasharray: 7 5; }
+    .arrow.muted { opacity: .12; }
+    .node.muted { opacity: .18; }
+    .labels {
+      position: absolute;
+      color: var(--muted);
+      font-size: 11px;
+      background: var(--bg);
+      padding: 2px 4px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Tren System Architecture</h1>
+    <nav class="legend" aria-label="Diagram filters">
+      <button data-filter="all" class="active">All flows</button>
+      <button data-filter="ingestion">Ingestion</button>
+      <button data-filter="jobs">Job queue</button>
+      <button data-filter="trends">Trend pipeline</button>
+      <button data-filter="control">Control plane</button>
+    </nav>
+  </header>
+  <main>
+    <div class="diagram" role="img" aria-label="Architecture diagram for the Tren real-time Bluesky trend detection system">
+      <div class="lane" style="left:0;top:20px;width:220px;height:620px;"><span class="lane-title">EXTERNAL / INGESTION</span></div>
+      <div class="lane" style="left:250px;top:20px;width:430px;height:620px;"><span class="lane-title">POSTGRESQL CORE</span></div>
+      <div class="lane" style="left:710px;top:20px;width:440px;height:620px;"><span class="lane-title">PROCESSING / DELIVERY</span></div>
+
+      <svg class="arrows" viewBox="0 0 1180 680" aria-hidden="true">
+        <defs>
+          <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#6e7681"></polygon>
+          </marker>
+        </defs>
+        <path class="arrow primary flow-ingestion" d="M180 110 C210 110 215 110 250 110"/>
+        <path class="arrow primary flow-ingestion" d="M430 110 C470 110 490 110 490 180"/>
+        <path class="arrow queue flow-jobs" d="M670 220 C720 220 720 220 760 220"/>
+        <path class="arrow queue flow-jobs" d="M670 220 C720 220 720 250 760 310"/>
+        <path class="arrow queue flow-jobs" d="M940 220 C980 220 1020 220 1020 180"/>
+        <path class="arrow flow-trends" d="M940 310 C980 310 980 390 1020 390"/>
+        <path class="arrow queue flow-trends" d="M1020 390 C1020 280 1020 280 840 260"/>
+        <path class="arrow control-arrow flow-control" d="M850 520 C850 480 850 450 850 420"/>
+        <path class="arrow control-arrow flow-control" d="M850 520 C850 470 340 470 340 390"/>
+        <path class="arrow flow-trends" d="M1020 390 C1020 470 1020 470 1020 500"/>
+        <path class="arrow primary flow-ingestion" d="M180 110 C210 110 210 570 250 570"/>
+        <path class="arrow primary flow-trends" d="M610 570 C710 570 720 570 760 570"/>
+      </svg>
+
+      <div class="node external flow-ingestion" style="left:20px;top:78px">
+        <strong>Bluesky Jetstream</strong>
+        <small>Public post, delete, and update events</small>
+      </div>
+      <div class="node ingest flow-ingestion" style="left:250px;top:78px">
+        <strong>Ingestor</strong>
+        <small>WebSocket · batch 100 posts or 1 second · at-least-once</small>
+      </div>
+      <div class="node storage flow-ingestion" style="left:250px;top:180px">
+        <strong>posts</strong>
+        <small>URI key · text · language · timestamp · pgvector-ready data</small>
+      </div>
+      <div class="node storage flow-ingestion" style="left:250px;top:300px">
+        <strong>ingest_cursor</strong>
+        <small>Saved only after the post batch commits</small>
+      </div>
+      <div class="node storage flow-jobs" style="left:490px;top:180px">
+        <strong>jobs</strong>
+        <small>Type · payload · status · attempts · lease · schedule</small>
+      </div>
+      <div class="node storage flow-trends" style="left:250px;top:420px">
+        <strong>clusters</strong>
+        <small>384-dim vectors · similarity threshold · version</small>
+      </div>
+      <div class="node storage flow-trends" style="left:250px;top:540px">
+        <strong>cluster_minute_counts</strong>
+        <small>Cluster activity · baselines · delete adjustments</small>
+      </div>
+      <div class="node storage flow-trends" style="left:490px;top:540px">
+        <strong>summaries</strong>
+        <small>Story text · cited URIs · tokens · cost</small>
+      </div>
+
+      <div class="node worker flow-jobs" style="left:760px;top:190px">
+        <strong>Tier 1 Workers</strong>
+        <small>EMBED_BATCH · filter · ONNX embed · assign cluster</small>
+      </div>
+      <div class="node worker flow-jobs flow-trends" style="left:760px;top:290px">
+        <strong>Tier 2 Workers</strong>
+        <small>SUMMARIZE_CLUSTER · LLM · shared rate limit · idempotency</small>
+      </div>
+      <div class="node control flow-control" style="left:760px;top:390px">
+        <strong>Trend Scheduler</strong>
+        <small>Singleton · every minute · growth vs. baseline</small>
+      </div>
+      <div class="node ingest flow-ingestion" style="left:20px;top:540px">
+        <strong>Recorder / Replayer</strong>
+        <small>Hourly JSONL.zst · replay at 1× / 10× / 50×</small>
+      </div>
+      <div class="node api flow-trends" style="left:760px;top:540px">
+        <strong>REST API</strong>
+        <small>GET /trends · GET /stories/{id}</small>
+      </div>
+      <div class="node api flow-trends" style="left:970px;top:540px">
+        <strong>Dashboard</strong>
+        <small>React · polling · SSE later</small>
+      </div>
+
+      <span class="labels" style="left:185px;top:92px">firehose</span>
+      <span class="labels" style="left:440px;top:118px">batch commit</span>
+      <span class="labels" style="left:680px;top:202px">claim</span>
+      <span class="labels" style="left:690px;top:294px">claim</span>
+      <span class="labels" style="left:950px;top:372px">enqueue</span>
+      <span class="labels" style="left:760px;top:470px">minute tick</span>
+    </div>
+  </main>
+  <script>
+    const buttons = [...document.querySelectorAll('button[data-filter]')];
+    const groups = {
+      all: [],
+      ingestion: ['.flow-ingestion'],
+      jobs: ['.flow-jobs'],
+      trends: ['.flow-trends'],
+      control: ['.flow-control']
+    };
+
+    function applyFilter(filter) {
+      buttons.forEach((button) => {
+        button.classList.toggle('active', button.dataset.filter === filter);
+      });
+
+      document.querySelectorAll('.node, .arrow').forEach((element) => {
+        element.classList.remove('muted');
+      });
+
+      if (filter === 'all') return;
+
+      document.querySelectorAll('.node, .arrow').forEach((element) => {
+        const matches = groups[filter].some((selector) => element.matches(selector));
+        element.classList.toggle('muted', !matches);
+      });
+    }
+
+    buttons.forEach((button) => {
+      button.addEventListener('click', () => applyFilter(button.dataset.filter));
+    });
+
+    const events = new EventSource('/events');
+    events.addEventListener('message', (event) => {
+      applyFilter(JSON.parse(event.data).filter);
+    });
+  </script>
+</body>
+</html>

@@ -19,6 +19,8 @@ Jetstream ─► Ingestor ─► posts (Postgres) ─► jobs table ─┬─►
                                                 REST API ─► dashboard
 ```
 
+For a visual diagram with Mermaid-rendered boxes and data-flow labels, open [docs/architecture.md](docs/architecture.md) and press `Ctrl+Shift+V` for VS Code Markdown Preview.
+
 | Component | Role |
 |---|---|
 | **Ingestor** | Subscribes to [Jetstream](https://github.com/bluesky-social/jetstream), batch-inserts posts, and deduplicates on the post URI. Delivery is at-least-once. |

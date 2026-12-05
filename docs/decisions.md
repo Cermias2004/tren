@@ -1,5 +1,27 @@
 # Decisions
 
+## 2026-12-05: Use a single nullable cursor row for the current Jetstream stream
+
+**What:** For the current single post-collection subscription, use one `ingest_cursor` row with a nullable `cursor` column. Seed the row once with `NULL`; the application will update that row rather than insert additional rows. Store Jetstream's legacy `time_us` cursor as a PostgreSQL `bigint` and read it into Java as `Long`.
+
+At startup:
+- A `NULL` cursor means there is no checkpoint, so connect at the live tail.
+- A cursor within the configured 36-hour replay window is added to the WebSocket URL as the `cursor` query parameter.
+- A cursor older than that window is not used; start at the live tail and log the resulting recovery gap.
+
+**Why:**
+- There is currently one Jetstream subscription, so a per-stream cursor registry would add unnecessary scope.
+- Jetstream replay is inclusive and at-least-once, so duplicate posts are expected and are handled by the `(did, rkey)` primary key with `ON CONFLICT DO NOTHING`.
+- `NULL` distinguishes an initialized cursor row with no checkpoint from a missing table/row, which should be treated as a startup error.
+- Cursor advancement must be committed atomically with the post batch it represents; otherwise a crash could leave the checkpoint ahead of persisted posts.
+
+**Alternatives rejected (for now):**
+- Starting at the live tail whenever the process starts: simpler, but loses events during downtime.
+- A cursor row per subscription: useful if multiple subscriptions are added, but not needed for the current single stream.
+- Silently treating a cursor older than the replay window as a normal resume: this hides an unrecoverable gap. Own recordings are needed to backfill beyond Jetstream's retention.
+
+**Status:** Startup loading and age checking are implemented. Updating the cursor with committed batches, reconnecting from it, and verifying the database's seeded row remain unfinished.
+
 ## 2026-11-23: Ingestor flushes posts in batches of 100 (size trigger only)
 
 **What:** The ingestor's WebSocket listener accumulates parsed posts and inserts them into `posts` once 100 have been collected. There is no time-based flush yet.
