@@ -60,3 +60,87 @@ Posts flow end to end from Jetstream into Postgres: 1,700 rows were in `posts` a
 - Next ingestion step: save the batch's Jetstream cursor in the same transaction as its posts, then test restart/resume behavior.
 
 See [decisions.md](decisions.md) for the cursor checkpoint policy and earlier design decisions.
+
+## 2026-12-21 to 2026-12-26
+
+The project moved from a standalone ingestion proof toward a more structured Spring application and a separate embedding component.
+
+**Architecture and Java restructuring**
+- Replaced the standalone `dev.tren.populate`/`Post` proof layout with packages for `posts`, `ingestion`, and `embedding`.
+- `TrenApplication` remains the Spring Boot entry point.
+- `JetStreamIngestor` is under `dev.tren.ingestion` and was changed to a Spring-managed runner.
+- PostgreSQL access moved to Spring `JdbcTemplate`/repository components instead of `populate`'s per-batch `DriverManager` connections.
+- `PostRepository` now uses the Spring datasource properties in `application.properties`.
+- `compileJava` was confirmed successful after the initial package/repository restructuring. Later embedding-worker changes have not been confirmed by a completed build/compile check in this chat.
+
+**FastAPI embedding service**
+- Added an initial `embedding-service/` FastAPI/`Sentence Transformers` scaffold.
+- The draft exposes `/health`, `/ready`, and `/embed`, loads `sentence-transformers/all-MiniLM-L6-v2` for 384-dimensional embeddings, normalizes vectors, and returns JSON.
+- The Docker Compose file gained an `embedding` service and a Hugging Face cache volume.
+- Python syntax and `docker compose config --quiet` were validated during scaffolding.
+- A Docker build was started but not confirmed successful.
+- The service has not been runtime-tested from an embedding worker in this chat, and Docker Hub publication has not been done.
+
+**Database and migration work**
+- The running PostgreSQL container was replaced with `pgvector/pgvector:pg18` and pgvector `1.0.0` was verified in that container.
+- Flyway migrations were added under `src/main/resources/db/migration`:
+  - `V1__create_ingestion_tables.sql`
+  - `V2__create_embedding_work.sql`
+  - `V3__create_post_embeddings.sql`
+- Flyway dependency/startup usage is present, but successful migration application and an existing database's migration history were not runtime-verified in this chat.
+- `embedding_work` stores work for a post/model/version and includes `pending`, `processing`, `done`, and `failed` states. The current baseline is intended to leave work `pending` until completion and then mark it `done`.
+- `post_embeddings` is keyed by post/model/version and stores a 384-dimensional pgvector vector.
+
+**Transactional post/work enqueue**
+- `PostRepository.insertBatch` was changed to `@Transactional`.
+- The intended transaction inserts posts and matching `embedding_work` rows together.
+- Model name/version properties were added to `application.properties`.
+- Duplicate work is prevented with `ON CONFLICT DO NOTHING` on `(did, rkey, model_name, model_version)`.
+- Runtime behavior of this transaction against the migrated database was not confirmed in this chat.
+
+**Sequential embedding-worker draft**
+- Added an `embedding-worker` Spring profile and profile gating for the Jetstream ingestor and embedding worker components.
+- Added a draft work repository that probes pending work for the configured model/version, joins it to `posts.text`, and uses `id`/FIFO order.
+- Added a Java HTTP client for `FastAPI /embed`.
+- Added an `ApplicationRunner` loop that:
+  1. probes for pending work,
+  2. sleeps/polls if none is present,
+  3. sends a batch to FastAPI,
+  4. waits for the response,
+  5. checks/attempts to persist vectors,
+  6. marks work `done`.
+- This is intended as a sequential baseline: one batch is handled at a time, before moving to concurrent HTTP calls/workers.
+- No separate worker launch task, Docker Compose worker service, or JVM process has been implemented/verified yet.
+- The attempted compile after the embedding-worker draft was interrupted, so it is not currently recorded as a successful compile.
+- The draft still needs compile/runtime validation and review of response/model identity validation, dimensions, transaction behavior, profile startup, and worker shutdown/poll behavior.
+
+**Current boundary**
+
+```text
+Jetstream -> ingestion profile -> posts + embedding_work
+                                      |
+                                      v
+embedding-worker profile -> FastAPI service -> vectors
+                                      |
+                                      v
+post_embeddings + embedding_work.status='done'
+```
+
+## 2026-12-26 status
+
+**What is demonstrably present:**
+- Java restructuring and initial Spring JDBC/Flyway work.
+- FastAPI and Docker Compose service scaffold.
+- Database migration source files.
+- A draft sequential embedding worker and work repository.
+
+**What is not yet demonstrated:**
+- Flyway startup against a populated or fresh database.
+- A successful runtime pass of the sequential embedding worker.
+- FastAPI Docker runtime and model startup.
+- Java/FastAPI integration.
+- Vector persistence and `done` transitions.
+- Independent worker launch/process operation.
+- Concurrent or multi-worker behavior.
+
+The next project step should be validation and review of this baseline before claiming or designing multi-worker concurrency.

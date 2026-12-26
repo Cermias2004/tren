@@ -1,9 +1,27 @@
 services:
   postgres:
-    image: 'postgres:latest'
+    image: 'pgvector/pgvector:pg18'
     environment:
-      - 'POSTGRES_DB=mydatabase'
-      - 'POSTGRES_PASSWORD=secret'
-      - 'POSTGRES_USER=myuser'
+      - 'POSTGRES_DB=postgres'
+      - 'POSTGRES_PASSWORD=dev'
+      - 'POSTGRES_USER=postgres'
     ports:
-      - '5432'
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+  embedding:
+    build:
+      context: ./embedding-service
+    environment:
+      EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
+      EMBEDDING_MODEL_VERSION: all-MiniLM-L6-v2
+      MAX_TEXTS_PER_REQUEST: "128"
+    ports:
+      - '8000:8000'
+    volumes:
+      - embedding-cache:/root/.cache/huggingface
+
+volumes:
+  pgdata:
+  embedding-cache:
