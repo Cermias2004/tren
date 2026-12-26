@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "tren-architecture",
+      "displayName": "Tren Architecture",
+      "description": "Interactive diagram of the Tren ingestion, queue, clustering, trend, storage, and dashboard architecture.",
+      "actions": [
+        {
+          "name": "reset_view",
+          "description": "Reset the diagram to show all architecture flows."
+        }
+      ]
+    }
+  ]
+}
